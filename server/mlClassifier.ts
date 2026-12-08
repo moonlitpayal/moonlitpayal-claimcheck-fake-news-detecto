@@ -1,5 +1,5 @@
 import fs from 'fs';
-import path from 'path';
+import { getWritableDataFile } from './runtimePaths.ts';
 import type {
   LearnedWeightItem,
   ModelFeatureVector,
@@ -160,7 +160,7 @@ const BASE_TRAINING_CORPUS: TrainingSample[] = [
   },
 ];
 
-const MODEL_FILE_PATH = path.resolve(process.cwd(), 'server', 'trained_model.json');
+const MODEL_FILE_PATH = getWritableDataFile('trained_model.json');
 
 function sigmoid(z: number): number {
   const clamped = Math.max(-20, Math.min(20, z));

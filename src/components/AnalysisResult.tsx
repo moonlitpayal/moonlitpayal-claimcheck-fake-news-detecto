@@ -10,6 +10,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import type { AnalysisResponse, ExtractedClaim } from '../types.ts';
+import { fetchJson } from '../utils/api.ts';
 import { ClaimGraph } from './ClaimGraph.tsx';
 
 interface AnalysisResultProps {
@@ -93,7 +94,7 @@ export function AnalysisResult({ result }: AnalysisResultProps) {
     if (!result.features) return;
     setTeachStatus('saving');
     try {
-      const res = await fetch('/api/model/teach', {
+      await fetchJson('/api/model/teach', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -102,7 +103,6 @@ export function AnalysisResult({ result }: AnalysisResultProps) {
           features: result.features,
         }),
       });
-      if (!res.ok) throw new Error('Failed to teach model');
       setTaughtLabel(expected);
       setTeachStatus('saved');
     } catch {

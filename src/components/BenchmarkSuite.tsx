@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { BENCHMARK_ARTICLES } from '../data/benchmarkArticles.ts';
 import type { AnalysisResponse, BenchmarkCase } from '../types.ts';
+import { fetchJson } from '../utils/api.ts';
 
 interface BenchmarkSuiteProps {
   customFacts: string[];
@@ -43,16 +44,11 @@ export function BenchmarkSuite({
     }));
 
     try {
-      const response = await fetch('/api/analyze', {
+      const data = await fetchJson<AnalysisResponse>('/api/analyze', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ text: item.text, customFacts }),
       });
-
-      const data = (await response.json()) as AnalysisResponse & { error?: string };
-      if (!response.ok) {
-        throw new Error(data.error || 'Analysis failed.');
-      }
 
       setOutcomes((prev) => ({
         ...prev,

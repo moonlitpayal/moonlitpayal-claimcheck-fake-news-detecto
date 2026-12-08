@@ -1,5 +1,5 @@
 import fs from 'fs';
-import path from 'path';
+import { getWritableDataFile } from './runtimePaths.ts';
 import type { CustomFact, HistoryEntry } from '../src/types.ts';
 
 interface AppStoreState {
@@ -18,7 +18,7 @@ const DEFAULT_FACTS: CustomFact[] = [
   },
 ];
 
-const STORE_FILE_PATH = path.resolve(process.cwd(), 'server', 'app_store.json');
+const STORE_FILE_PATH = getWritableDataFile('app_store.json');
 
 class PersistentDataStore {
   private state: AppStoreState;

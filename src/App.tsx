@@ -16,8 +16,34 @@ import { type AppTab, Header } from './components/Header.tsx';
 import { ModelTrainingPanel } from './components/ModelTrainingPanel.tsx';
 import { SAMPLE_ARTICLES } from './data/sampleArticles.ts';
 import type { AnalysisResponse, CustomFact, HistoryEntry } from './types.ts';
+import { fetchJson } from './utils/api.ts';
 
 type InputMode = 'text' | 'url';
+
+const FACTS_LOCAL_KEY = 'claimcheck_facts_backup_v1';
+const HISTORY_LOCAL_KEY = 'claimcheck_history_backup_v1';
+
+function readLocalFacts(): CustomFact[] {
+  try {
+    const raw = localStorage.getItem(FACTS_LOCAL_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function readLocalHistory(): HistoryEntry[] {
+  try {
+    const raw = localStorage.getItem(HISTORY_LOCAL_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<AppTab>('checker');
@@ -27,29 +53,43 @@ export default function App() {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<AnalysisResponse | null>(null);
-  const [customFacts, setCustomFacts] = useState<CustomFact[]>([]);
-  const [history, setHistory] = useState<HistoryEntry[]>([]);
+  const [customFacts, setCustomFacts] = useState<CustomFact[]>(readLocalFacts);
+  const [history, setHistory] = useState<HistoryEntry[]>(readLocalHistory);
 
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const urlInputRef = useRef<HTMLInputElement | null>(null);
   const resultsRef = useRef<HTMLDivElement | null>(null);
 
+  useEffect(() => {
+    try {
+      localStorage.setItem(FACTS_LOCAL_KEY, JSON.stringify(customFacts));
+    } catch {
+      // Ignore storage error
+    }
+  }, [customFacts]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(HISTORY_LOCAL_KEY, JSON.stringify(history));
+    } catch {
+      // Ignore storage error
+    }
+  }, [history]);
+
   const refreshServerData = async () => {
     try {
-      const [factsRes, historyRes] = await Promise.all([
-        fetch('/api/facts'),
-        fetch('/api/history'),
+      const [fData, hData] = await Promise.all([
+        fetchJson<{ facts: CustomFact[] }>('/api/facts'),
+        fetchJson<{ history: HistoryEntry[] }>('/api/history'),
       ]);
-      if (factsRes.ok) {
-        const fData = (await factsRes.json()) as { facts: CustomFact[] };
-        if (Array.isArray(fData.facts)) setCustomFacts(fData.facts);
+      if (Array.isArray(fData.facts) && fData.facts.length > 0) {
+        setCustomFacts((prev) => (prev.length > 0 ? prev : fData.facts));
       }
-      if (historyRes.ok) {
-        const hData = (await historyRes.json()) as { history: HistoryEntry[] };
-        if (Array.isArray(hData.history)) setHistory(hData.history);
+      if (Array.isArray(hData.history) && hData.history.length > 0) {
+        setHistory((prev) => (prev.length > 0 ? prev : hData.history));
       }
     } catch {
-      // Keep UI functional even if initial background sync fails
+      // Keep local backup functional even if initial sync fails
     }
   };
 
@@ -75,7 +115,7 @@ export default function App() {
     setError(null);
 
     try {
-      const response = await fetch('/api/analyze', {
+      const data = await fetchJson<AnalysisResponse>('/api/analyze', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -85,14 +125,23 @@ export default function App() {
         }),
       });
 
-      const data = (await response.json()) as AnalysisResponse & { error?: string };
-
-      if (!response.ok) {
-        throw new Error(data.error || 'Could not check this article right now.');
-      }
-
       setResult(data);
-      void refreshServerData();
+
+      const snippetSource = data.checkedSourceUrl || trimmedUrl || trimmedText;
+      const newEntry: HistoryEntry = {
+        id: `${Date.now()}`,
+        snippet:
+          snippetSource.length > 90
+            ? `${snippetSource.slice(0, 90)}...`
+            : snippetSource,
+        fullText: data.checkedSourceUrl || trimmedUrl || trimmedText,
+        checkedAt: new Date().toLocaleTimeString([], {
+          hour: '2-digit',
+          minute: '2-digit',
+        }),
+        result: data,
+      };
+      setHistory((prev) => [newEntry, ...prev].slice(0, 12));
 
       setTimeout(() => {
         resultsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -155,41 +204,43 @@ export default function App() {
   };
 
   const handleAddFact = async (statement: string) => {
+    const optimistic: CustomFact = {
+      id: `fact-${Date.now()}`,
+      statement,
+    };
+    setCustomFacts((prev) => [optimistic, ...prev]);
+
     try {
-      const res = await fetch('/api/facts', {
+      const data = await fetchJson<{ facts: CustomFact[] }>('/api/facts', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ statement }),
       });
-      if (res.ok) {
-        const data = (await res.json()) as { facts: CustomFact[] };
+      if (Array.isArray(data.facts)) {
         setCustomFacts(data.facts);
       }
     } catch {
-      // Fallback if offline
+      // Optimistic local state remains active and is sent with /api/analyze
     }
   };
 
   const handleRemoveFact = async (id: string) => {
+    setCustomFacts((prev) => prev.filter((f) => f.id !== id));
     try {
-      const res = await fetch(`/api/facts/${encodeURIComponent(id)}`, {
+      await fetchJson<{ facts: CustomFact[] }>(`/api/facts/${encodeURIComponent(id)}`, {
         method: 'DELETE',
       });
-      if (res.ok) {
-        const data = (await res.json()) as { facts: CustomFact[] };
-        setCustomFacts(data.facts);
-      }
     } catch {
-      // Ignore error
+      // Local removal remains preserved
     }
   };
 
   const handleClearHistory = async () => {
+    setHistory([]);
     try {
       await fetch('/api/history', { method: 'DELETE' });
-      setHistory([]);
     } catch {
-      setHistory([]);
+      // Local clear remains preserved
     }
   };
 

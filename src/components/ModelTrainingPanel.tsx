@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Loader2, RefreshCw, RotateCcw } from 'lucide-react';
 import type { TrainedModelSummary } from '../types.ts';
+import { fetchJson } from '../utils/api.ts';
 
 export function ModelTrainingPanel() {
   const [summary, setSummary] = useState<TrainedModelSummary | null>(null);
@@ -13,9 +14,7 @@ export function ModelTrainingPanel() {
     setIsLoading(true);
     setError(null);
     try {
-      const res = await fetch('/api/model');
-      if (!res.ok) throw new Error('Could not load model details.');
-      const data = (await res.json()) as TrainedModelSummary;
+      const data = await fetchJson<TrainedModelSummary>('/api/model');
       setSummary(data);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load model.');
@@ -33,9 +32,7 @@ export function ModelTrainingPanel() {
     setMessage(null);
     setError(null);
     try {
-      const res = await fetch(endpoint, { method: 'POST' });
-      if (!res.ok) throw new Error('Model training failed.');
-      const data = (await res.json()) as TrainedModelSummary;
+      const data = await fetchJson<TrainedModelSummary>(endpoint, { method: 'POST' });
       setSummary(data);
       setMessage(successMsg);
     } catch (err) {
