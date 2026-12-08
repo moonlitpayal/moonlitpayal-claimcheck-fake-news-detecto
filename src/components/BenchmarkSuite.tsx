@@ -37,7 +37,10 @@ export function BenchmarkSuite({
   const [isBatchRunning, setIsBatchRunning] = useState(false);
   const stopRequestedRef = useRef(false);
 
-  const runSingleCase = async (item: BenchmarkCase): Promise<void> => {
+  const runSingleCase = async (
+    item: BenchmarkCase,
+    skipSearch = false,
+  ): Promise<void> => {
     setOutcomes((prev) => ({
       ...prev,
       [item.id]: { status: 'running' },
@@ -47,7 +50,7 @@ export function BenchmarkSuite({
       const data = await fetchJson<AnalysisResponse>('/api/analyze', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text: item.text, customFacts }),
+        body: JSON.stringify({ text: item.text, customFacts, skipSearch }),
       });
 
       setOutcomes((prev) => ({
@@ -71,9 +74,9 @@ export function BenchmarkSuite({
 
     for (const item of BENCHMARK_ARTICLES) {
       if (stopRequestedRef.current) break;
-      await runSingleCase(item);
+      await runSingleCase(item, true);
       if (stopRequestedRef.current) break;
-      await new Promise((r) => setTimeout(r, 250));
+      await new Promise((r) => setTimeout(r, 1200));
     }
 
     setIsBatchRunning(false);

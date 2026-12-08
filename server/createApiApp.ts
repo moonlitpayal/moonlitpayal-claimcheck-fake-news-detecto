@@ -12,7 +12,7 @@ import {
 import type { GroundingSource, ModelFeatureVector } from '../src/types.ts';
 
 const analysisCache = new AnalysisCache(120, 30 * 60 * 1000);
-const rateLimiter = new SlidingWindowRateLimiter(30, 60_000);
+const rateLimiter = new SlidingWindowRateLimiter(60, 60_000);
 
 function getAiClient(): GoogleGenAI {
   const apiKey = process.env.GEMINI_API_KEY;
@@ -68,7 +68,8 @@ async function callWithRetry<T>(fn: () => Promise<T>, retries = 2): Promise<T> {
         throw err;
       }
       if (attempt < retries) {
-        await new Promise((r) => setTimeout(r, 400 * (attempt + 1)));
+        const delayMs = status === 429 ? 1500 * (attempt + 1) : 500 * (attempt + 1);
+        await new Promise((r) => setTimeout(r, delayMs));
       }
     }
   }
@@ -323,33 +324,33 @@ export function createApiApp(options?: { normalizeToApiPrefix?: boolean }) {
     try {
       const ai = getAiClient();
 
+      const skipSearch = Boolean(req.body?.skipSearch);
+
       // Step 1: Attempt real-world fact check using Google Search Grounding (bounded for serverless latency)
       let factBrief = '';
       let sources: GroundingSource[] = [];
-      try {
-        const searchPromise = callWithRetry(
-          () =>
-            ai.models.generateContent({
-              model: 'gemini-4-hydrogen',
-              contents: `Fact-check the factual claims in the following text using reliable, well-established sources. Be balanced and fair: do not mark emerging or ordinary news as false unless it contradicts well-established facts or scientific consensus. Keep your notes concise.\n\nTEXT:\n${articleText}`,
-              config: {
-                tools: [{ googleSearch: {} }],
-                thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-              },
-            }),
-          1,
-        );
-        const timeoutPromise = new Promise<null>((resolve) =>
-          setTimeout(() => resolve(null), 4500),
-        );
-        const factBriefResponse = await Promise.race([searchPromise, timeoutPromise]);
-        if (factBriefResponse) {
-          factBrief = factBriefResponse.text ?? '';
-          sources = extractGroundingSources(factBriefResponse);
+      if (!skipSearch) {
+        try {
+          const searchPromise = ai.models.generateContent({
+            model: 'gemini-4-hydrogen',
+            contents: `Fact-check the factual claims in the following text using reliable, well-established sources. Be balanced and fair: do not mark emerging or ordinary news as false unless it contradicts well-established facts or scientific consensus. Keep your notes concise.\n\nTEXT:\n${articleText}`,
+            config: {
+              tools: [{ googleSearch: {} }],
+              thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+            },
+          });
+          const timeoutPromise = new Promise<null>((resolve) =>
+            setTimeout(() => resolve(null), 4500),
+          );
+          const factBriefResponse = await Promise.race([searchPromise, timeoutPromise]);
+          if (factBriefResponse) {
+            factBrief = factBriefResponse.text ?? '';
+            sources = extractGroundingSources(factBriefResponse);
+          }
+        } catch (searchErr) {
+          const searchStatus = (searchErr as { status?: number })?.status;
+          console.warn('Search grounding skipped:', searchStatus || searchErr);
         }
-      } catch (searchErr) {
-        const searchStatus = (searchErr as { status?: number })?.status;
-        console.warn('Search grounding skipped:', searchStatus || searchErr);
       }
 
       // Step 2: Structured extraction into Propositional Claims & Graph Edges
@@ -390,12 +391,13 @@ ${articleText}`,
 
       let structuredResponse;
       try {
-        structuredResponse = await callWithRetry(() =>
-          generateStructured('gemini-4-hydrogen'),
+        structuredResponse = await callWithRetry(
+          () => generateStructured('gemini-4-hydrogen'),
+          1,
         );
       } catch (primaryErr) {
         const status = (primaryErr as { status?: number })?.status;
-        if (status === 503 || status === 500) {
+        if (status === 429 || status === 503 || status === 500) {
           structuredResponse = await callWithRetry(
             () => generateStructured('gemini-3.1-flash-lite'),
             1,

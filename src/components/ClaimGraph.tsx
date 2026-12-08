@@ -168,6 +168,14 @@ export function ClaimGraph({
     onSelectClaim(null);
   };
 
+  if (claims.length === 0) {
+    return (
+      <section className="bg-white border border-slate-200 rounded-xl p-6 text-center text-sm text-slate-600">
+        No individual claims were found to map for this text.
+      </section>
+    );
+  }
+
   return (
     <section className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">

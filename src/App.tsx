@@ -430,21 +430,49 @@ export default function App() {
               </div>
             </section>
 
-            {/* Loading State */}
+            {/* Loading Skeleton Placeholder */}
             {isLoading && (
               <section
                 aria-live="polite"
-                className="bg-white border border-slate-200 rounded-xl p-8 flex flex-col items-center justify-center text-center gap-3"
+                className="flex flex-col gap-6"
               >
-                <Loader2 className="w-7 h-7 text-blue-700 animate-spin" aria-hidden="true" />
-                <div>
-                  <h2 className="text-base font-semibold text-slate-900">
-                    Checking facts and mapping claim connections
-                  </h2>
-                  <p className="text-sm text-slate-600 mt-1">
-                    Separating opinions from facts, verifying against web sources, and running the trained decision model.
-                  </p>
+                <div className="bg-white border border-slate-200 rounded-xl p-6 flex items-center gap-3.5">
+                  <Loader2 className="w-6 h-6 text-blue-700 animate-spin shrink-0" aria-hidden="true" />
+                  <div>
+                    <h2 className="text-base font-semibold text-slate-900">
+                      Checking facts and mapping claim connections...
+                    </h2>
+                    <p className="text-sm text-slate-600 mt-0.5">
+                      Separating opinions from facts, verifying against web sources, and running the trained decision model.
+                    </p>
+                  </div>
                 </div>
+
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                  <div className="lg:col-span-7 bg-white border border-slate-200 rounded-xl p-5 h-[360px] flex flex-col gap-4 animate-pulse">
+                    <div className="h-4 w-44 bg-slate-200 rounded" />
+                    <div className="flex-1 bg-slate-100 rounded-lg" />
+                  </div>
+                  <div className="lg:col-span-5 bg-white border border-slate-200 rounded-xl p-5 h-[360px] flex flex-col gap-4 animate-pulse">
+                    <div className="h-4 w-36 bg-slate-200 rounded" />
+                    <div className="h-14 bg-slate-100 rounded-lg" />
+                    <div className="h-14 bg-slate-100 rounded-lg" />
+                    <div className="h-14 bg-slate-100 rounded-lg" />
+                  </div>
+                </div>
+              </section>
+            )}
+
+            {/* Empty State Placeholder Before First Check */}
+            {!isLoading && !result && (
+              <section className="bg-white border border-dashed border-slate-300 rounded-xl p-8 text-center flex flex-col items-center justify-center gap-2">
+                <SearchCheck className="w-6 h-6 text-slate-400" aria-hidden="true" />
+                <h2 className="text-base font-semibold text-slate-800">
+                  Ready to verify an article
+                </h2>
+                <p className="text-sm text-slate-600 max-w-md">
+                  Your plain-English verdict, interactive claim connection graph, and checked web sources will appear here once you paste text, enter a link, or pick a sample above.
+                </p>
               </section>
             )}
 
